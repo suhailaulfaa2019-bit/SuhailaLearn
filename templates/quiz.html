@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+{% block title %}Kuis - SuhailaLearn{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📝 Generator Kuis</h1>
+    <p>Buat kuis otomatis dengan AI untuk topik apapun</p>
+</div>
+
+<!-- Quiz Generator Form -->
+<div id="quizSetup" class="section-card">
+    <h2>⚙️ Buat Kuis Baru</h2>
+    <div class="form-grid">
+        <div class="form-group">
+            <label>Mata Pelajaran *</label>
+            <input type="text" id="quizSubject" class="form-control" placeholder="contoh: Matematika, Fisika, Sejarah...">
+        </div>
+        <div class="form-group">
+            <label>Topik Spesifik *</label>
+            <input type="text" id="quizTopic" class="form-control" placeholder="contoh: Persamaan Kuadrat, Gerak Lurus...">
+        </div>
+        <div class="form-group">
+            <label>Jumlah Soal</label>
+            <select id="quizCount" class="form-control">
+                <option value="3">3 Soal</option>
+                <option value="5" selected>5 Soal</option>
+                <option value="7">7 Soal</option>
+                <option value="10">10 Soal</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Tingkat Kesulitan</label>
+            <select id="quizDifficulty" class="form-control">
+                <option value="easy">Mudah</option>
+                <option value="medium" selected>Sedang</option>
+                <option value="hard">Sulit</option>
+            </select>
+        </div>
+    </div>
+    <button class="btn btn-primary" id="generateBtn" onclick="generateQuiz()">
+        🎲 Generate Kuis
+    </button>
+</div>
+
+<!-- Quiz Display -->
+<div id="quizDisplay" style="display:none;">
+    <div class="section-card">
+        <div class="quiz-header">
+            <div>
+                <h2 id="quizTitle">Kuis</h2>
+                <div class="quiz-meta" id="quizMeta"></div>
+            </div>
+            <div class="quiz-progress">
+                <span id="progressText">0 / 0</span>
+            </div>
+        </div>
+        <div id="questionsContainer"></div>
+        <div class="quiz-actions">
+            <button class="btn btn-primary" onclick="submitQuiz()" id="submitBtn">✅ Kumpulkan Jawaban</button>
+            <button class="btn btn-secondary" onclick="resetQuiz()">🔄 Buat Kuis Baru</button>
+        </div>
+    </div>
+</div>
+
+<!-- Quiz Results -->
+<div id="quizResults" style="display:none;">
+    <div class="section-card">
+        <div class="result-header">
+            <h2>📊 Hasil Kuis</h2>
+            <div class="score-display">
+                <div class="score-circle" id="scoreCircle">
+                    <span id="scorePercent">0%</span>
+                </div>
+                <div class="score-detail">
+                    <div id="scoreFraction"></div>
+                    <div id="scoreFeedback" class="feedback-text"></div>
+                </div>
+            </div>
+        </div>
+        <div id="resultsDetail"></div>
+        <div class="quiz-actions">
+            <button class="btn btn-primary" onclick="resetQuiz()">🔄 Kuis Baru</button>
+            <button class="btn btn-secondary" onclick="viewHistory()">📋 Riwayat Kuis</button>
+        </div>
+    </div>
+</div>
+
+<!-- Quiz History -->
+<div class="section-card">
+    <h2>📋 Riwayat Kuis</h2>
+    <div id="quizHistory">
+        <p class="empty-msg">Belum ada riwayat kuis.</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentQuiz = null;
+let userAnswers = {};
+
+document.addEventListener('DOMContentLoaded', loadHistory);
+
+async function generateQuiz() {
+    const subject = document.getElementById('quizSubject').value.trim();
+    const topic = document.getElementById('quizTopic').value.trim();
+    const count = document.getElementById('quizCount').value;
+    const difficulty = document.getElementById('quizDifficulty').value;
+
+    if (!subject || !topic) {
+        alert('Mata pelajaran dan topik harus diisi!');
+        return;
+    }
+
+    const btn = document.getElementById('generateBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Membuat kuis...';
+
+    try {
+        const resp = await fetch('/api/quiz/generate', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ subject, topic, num_questions: count, difficulty })
+        });
+        const data = await resp.json();
+
+        if (data.success) {
+            currentQuiz = data.quiz;
+            userAnswers = {};
+            displayQuiz(currentQuiz);
+        } else {
+            alert('Error: ' + data.error);
+        }
+    } catch(e) {
+        alert('Gagal terhubung ke server. Periksa API key Gemini Anda.');
+    }
+
+    btn.disabled = false;
+    btn.textContent = '🎲 Generate Kuis';
+}
+
+function displayQuiz(quiz) {
+    document.getElementById('quizSetup').style.display = 'none';
+    document.getElementById('quizResults').style.display = 'none';
+    document.getElementById('quizDisplay').style.display = 'block';
+
+    document.getElementById('quizTitle').textContent = `${quiz.subject} - ${quiz.topic}`;
+    document.getElementById('quizMeta').textContent = `${quiz.questions.length} Soal | Tingkat: ${quiz.difficulty}`;
+    document.getElementById('progressText').textContent = `0 / ${quiz.questions.length}`;
+
+    const container = document.getElementById('questionsContainer');
+    container.innerHTML = quiz.questions.map((q, i) => `
+        <div class="question-card" id="q_${q.id}">
+            <div class="question-num">Soal ${i + 1}</div>
+            <div class="question-text">${q.question}</div>
+            <div class="options-grid">
+                ${Object.entries(q.options).map(([key, val]) => `
+                    <label class="option-label" id="opt_${q.id}_${key}">
+                        <input type="radio" name="q_${q.id}" value="${key}" onchange="selectAnswer(${q.id}, '${key}')">
+                        <span class="option-key">${key}</span>
+                        <span class="option-text">${val}</span>
+                    </label>
+                `).join('')}
+            </div>
+        </div>
+    `).join('');
+
+    updateProgress();
+}
+
+function selectAnswer(qId, answer) {
+    userAnswers[qId] = answer;
+    // Highlight selected
+    const q = currentQuiz.questions.find(q => q.id === qId);
+    if (q) {
+        Object.keys(q.options).forEach(key => {
+            const label = document.getElementById(`opt_${qId}_${key}`);
+            if (label) label.classList.toggle('selected', key === answer);
+        });
+    }
+    updateProgress();
+}
+
+function updateProgress() {
+    const total = currentQuiz?.questions?.length || 0;
+    const answered = Object.keys(userAnswers).length;
+    document.getElementById('progressText').textContent = `${answered} / ${total}`;
+}
+
+async function submitQuiz() {
+    if (!currentQuiz) return;
+    const unanswered = currentQuiz.questions.filter(q => !userAnswers[q.id]);
+    if (unanswered.length > 0) {
+        if (!confirm(`${unanswered.length} soal belum dijawab. Tetap kumpulkan?`)) return;
+    }
+
+    try {
+        const resp = await fetch('/api/quiz/submit', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                subject: currentQuiz.subject,
+                questions: currentQuiz.questions,
+                user_answers: Object.fromEntries(Object.entries(userAnswers).map(([k,v]) => [k, v]))
+            })
+        });
+        const data = await resp.json();
+        if (data.success) {
+            showResults(data);
+            loadHistory();
+        } else {
+            alert('Error: ' + data.error);
+        }
+    } catch(e) {
+        alert('Gagal mengirim jawaban.');
+    }
+}
+
+function showResults(data) {
+    document.getElementById('quizDisplay').style.display = 'none';
+    document.getElementById('quizResults').style.display = 'block';
+
+    document.getElementById('scorePercent').textContent = data.percentage + '%';
+    document.getElementById('scoreFraction').textContent = `${data.score} dari ${data.total} benar`;
+    document.getElementById('scoreFeedback').textContent = data.feedback;
+
+    const circle = document.getElementById('scoreCircle');
+    circle.className = 'score-circle ' + (data.percentage >= 80 ? 'good' : data.percentage >= 60 ? 'mid' : 'low');
+
+    const detail = document.getElementById('resultsDetail');
+    detail.innerHTML = data.details.map((d, i) => `
+        <div class="result-item ${d.is_correct ? 'correct' : 'wrong'}">
+            <div class="result-q">
+                <strong>Soal ${i+1}:</strong> ${d.question}
+            </div>
+            <div class="result-ans">
+                <span class="${d.is_correct ? 'ans-correct' : 'ans-wrong'}">
+                    ${d.is_correct ? '✅' : '❌'} Jawaban kamu: ${d.user_answer || 'Tidak dijawab'}
+                </span>
+                ${!d.is_correct ? `<span class="ans-correct">✅ Jawaban benar: ${d.correct_answer}</span>` : ''}
+            </div>
+            <div class="result-exp">💡 ${d.explanation}</div>
+        </div>
+    `).join('');
+}
+
+function resetQuiz() {
+    currentQuiz = null;
+    userAnswers = {};
+    document.getElementById('quizDisplay').style.display = 'none';
+    document.getElementById('quizResults').style.display = 'none';
+    document.getElementById('quizSetup').style.display = 'block';
+}
+
+function viewHistory() {
+    document.getElementById('quizResults').style.display = 'none';
+    document.querySelector('.section-card:last-child').scrollIntoView({behavior: 'smooth'});
+}
+
+async function loadHistory() {
+    try {
+        const resp = await fetch('/api/quiz/history');
+        const data = await resp.json();
+        const results = (data.results || []).reverse();
+        const container = document.getElementById('quizHistory');
+        if (results.length === 0) {
+            container.innerHTML = '<p class="empty-msg">Belum ada riwayat kuis.</p>';
+            return;
+        }
+        container.innerHTML = `<div class="history-list">` + results.map(r => `
+            <div class="history-item">
+                <div class="history-info">
+                    <strong>${r.subject}</strong>
+                    <small>${new Date(r.timestamp).toLocaleString('id-ID')}</small>
+                </div>
+                <div class="score-badge ${r.percentage >= 80 ? 'good' : r.percentage >= 60 ? 'mid' : 'low'}">
+                    ${r.score}/${r.total} · ${r.percentage}%
+                </div>
+            </div>
+        `).join('') + `</div>`;
+    } catch(e) {}
+}
+</script>
+{% endblock %}

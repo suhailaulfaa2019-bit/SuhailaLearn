@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - SuhailaLearn{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>🎓 Dashboard SuhailaLearn</h1>
+    <p>Selamat datang di platform belajar cerdas berbasis AI</p>
+</div>
+
+<!-- Stats Cards -->
+<div class="stats-grid" id="statsGrid">
+    <div class="stat-card">
+        <div class="stat-icon">💬</div>
+        <div class="stat-info">
+            <div class="stat-num" id="totalQuestions">-</div>
+            <div class="stat-label">Pertanyaan Dijawab</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">📝</div>
+        <div class="stat-info">
+            <div class="stat-num" id="totalQuizzes">-</div>
+            <div class="stat-label">Kuis Selesai</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">📊</div>
+        <div class="stat-info">
+            <div class="stat-num" id="avgScore">-</div>
+            <div class="stat-label">Rata-rata Skor Kuis</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">🎯</div>
+        <div class="stat-info">
+            <div class="stat-num" id="bestScore">-</div>
+            <div class="stat-label">Skor Terbaik</div>
+        </div>
+    </div>
+</div>
+
+<!-- Feature Cards -->
+<div class="features-grid">
+    <a href="/chat" class="feature-card">
+        <div class="feature-icon">🤖</div>
+        <h3>AI Tutor</h3>
+        <p>Tanya apa saja tentang pelajaran. AI akan menjawab dengan penjelasan lengkap dan mudah dipahami.</p>
+        <span class="feature-btn">Mulai Bertanya →</span>
+    </a>
+    <a href="/quiz" class="feature-card">
+        <div class="feature-icon">🧠</div>
+        <h3>Generator Kuis</h3>
+        <p>Generate soal kuis otomatis untuk topik apapun dengan tingkat kesulitan yang bisa disesuaikan.</p>
+        <span class="feature-btn">Buat Kuis →</span>
+    </a>
+    <a href="/study-plan" class="feature-card">
+        <div class="feature-icon">📆</div>
+        <h3>Rencana Belajar</h3>
+        <p>Dapatkan rencana belajar personal yang terstruktur dan adaptif sesuai tujuan dan level kamu.</p>
+        <span class="feature-btn">Buat Rencana →</span>
+    </a>
+    <a href="/documents" class="feature-card">
+        <div class="feature-icon">📚</div>
+        <h3>Belajar dari Dokumen</h3>
+        <p>Upload PDF, TXT, atau DOCX lalu tanya AI tentang isinya atau generate kuis dari dokumen tersebut.</p>
+        <span class="feature-btn">Upload Dokumen →</span>
+    </a>
+</div>
+
+<!-- Recent Quiz Results -->
+<div class="section-card">
+    <h2>📊 Hasil Kuis Terakhir</h2>
+    <div id="recentQuizzes">
+        <p class="empty-msg">Belum ada hasil kuis. <a href="/quiz">Mulai kuis pertamamu!</a></p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+    // Load user stats
+    try {
+        const resp = await fetch('/api/quiz/analytics');
+        const data = await resp.json();
+        document.getElementById('totalQuizzes').textContent = data.total || 0;
+        document.getElementById('avgScore').textContent = data.average ? data.average + '%' : '0%';
+        document.getElementById('bestScore').textContent = data.best ? data.best + '%' : '0%';
+    } catch(e) {}
+
+    try {
+        const resp = await fetch('/api/chat/history');
+        const data = await resp.json();
+        const userMsgs = (data.history || []).filter(m => m.role === 'user');
+        document.getElementById('totalQuestions').textContent = userMsgs.length;
+    } catch(e) {}
+
+    // Load recent quizzes
+    try {
+        const resp = await fetch('/api/quiz/history');
+        const data = await resp.json();
+        const results = (data.results || []).slice(-3).reverse();
+        const container = document.getElementById('recentQuizzes');
+        if (results.length > 0) {
+            container.innerHTML = results.map(r => `
+                <div class="quiz-result-item">
+                    <div>
+                        <strong>${r.subject}</strong>
+                        <small>${new Date(r.timestamp).toLocaleDateString('id-ID')}</small>
+                    </div>
+                    <div class="score-badge ${r.percentage >= 80 ? 'good' : r.percentage >= 60 ? 'mid' : 'low'}">
+                        ${r.score}/${r.total} (${r.percentage}%)
+                    </div>
+                </div>
+            `).join('');
+        }
+    } catch(e) {}
+});
+</script>
+{% endblock %}

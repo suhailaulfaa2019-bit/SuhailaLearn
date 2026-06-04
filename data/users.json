@@ -1,0 +1,20 @@
+{
+  "272f7c8c-8400-454d-ab44-c3d28aad881d": {
+    "id": "272f7c8c-8400-454d-ab44-c3d28aad881d",
+    "created_at": "2026-05-26T21:28:09.653330",
+    "last_active": "2026-05-26T21:28:09.653330",
+    "total_sessions": 1,
+    "subjects_studied": [],
+    "total_quizzes": 1,
+    "total_questions_asked": 3
+  },
+  "d2bba2a6-0f60-4763-a9d3-47454a2c05ec": {
+    "id": "d2bba2a6-0f60-4763-a9d3-47454a2c05ec",
+    "created_at": "2026-06-03T22:48:30.037547",
+    "last_active": "2026-06-03T22:48:30.037547",
+    "total_sessions": 1,
+    "subjects_studied": [],
+    "total_quizzes": 0,
+    "total_questions_asked": 1
+  }
+}

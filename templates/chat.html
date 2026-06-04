@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}AI Tutor - SuhailaLearn{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>💬 AI Tutor</h1>
+    <p>Tanya apa saja, AI akan membantu kamu memahami materi</p>
+</div>
+
+<div class="chat-layout">
+    <!-- Subject Selector -->
+    <div class="chat-sidebar">
+        <div class="section-card">
+            <h3>📚 Pilih Mata Pelajaran</h3>
+            <select id="subjectSelect" class="form-control">
+                <option value="">-- Umum --</option>
+                <option value="Matematika">Matematika</option>
+                <option value="Fisika">Fisika</option>
+                <option value="Kimia">Kimia</option>
+                <option value="Biologi">Biologi</option>
+                <option value="Bahasa Indonesia">Bahasa Indonesia</option>
+                <option value="Bahasa Inggris">Bahasa Inggris</option>
+                <option value="Sejarah">Sejarah</option>
+                <option value="Ekonomi">Ekonomi</option>
+                <option value="Geografi">Geografi</option>
+                <option value="Pemrograman">Pemrograman</option>
+                <option value="Lainnya">Lainnya</option>
+            </select>
+        </div>
+
+        <div class="section-card">
+            <h3>💡 Contoh Pertanyaan</h3>
+            <div class="quick-questions">
+                <button class="quick-q-btn" onclick="fillQuestion('Jelaskan hukum Newton 1, 2, dan 3 dengan contoh')">Hukum Newton</button>
+                <button class="quick-q-btn" onclick="fillQuestion('Bagaimana cara menghitung integral?')">Cara Integral</button>
+                <button class="quick-q-btn" onclick="fillQuestion('Apa itu fotosintesis dan bagaimana prosesnya?')">Fotosintesis</button>
+                <button class="quick-q-btn" onclick="fillQuestion('Jelaskan struktur atom dan komponen-komponennya')">Struktur Atom</button>
+                <button class="quick-q-btn" onclick="fillQuestion('Apa itu OOP dalam pemrograman?')">OOP Programming</button>
+            </div>
+        </div>
+
+        <button class="btn btn-danger btn-block" onclick="clearChat()">🗑️ Hapus Riwayat</button>
+    </div>
+
+    <!-- Chat Area -->
+    <div class="chat-main">
+        <div class="chat-messages" id="chatMessages">
+            <div class="msg-assistant">
+                <div class="msg-avatar">🤖</div>
+                <div class="msg-bubble">
+                    <p>Halo! Saya adalah AI Tutor dari <strong>SuhailaLearn</strong> 👋</p>
+                    <p>Saya siap membantu kamu memahami pelajaran apa saja. Pilih mata pelajaran di sebelah kiri atau langsung ketik pertanyaanmu di bawah!</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="chat-input-area">
+            <div class="chat-input-wrapper">
+                <textarea
+                    id="questionInput"
+                    class="chat-textarea"
+                    placeholder="Ketik pertanyaanmu di sini... (Enter untuk kirim, Shift+Enter untuk baris baru)"
+                    rows="3"
+                ></textarea>
+                <button class="chat-send-btn" id="sendBtn" onclick="sendQuestion()">
+                    <span id="sendIcon">➤</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let isLoading = false;
+
+// Load chat history on page load
+document.addEventListener('DOMContentLoaded', async () => {
+    try {
+        const resp = await fetch('/api/chat/history');
+        const data = await resp.json();
+        const history = data.history || [];
+        if (history.length > 0) {
+            const container = document.getElementById('chatMessages');
+            // Only add historical messages (not the welcome message)
+            history.slice(-20).forEach(msg => {
+                appendMessage(msg.role === 'user' ? 'user' : 'assistant', msg.message);
+            });
+            scrollToBottom();
+        }
+    } catch(e) {}
+});
+
+document.getElementById('questionInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendQuestion();
+    }
+});
+
+function fillQuestion(q) {
+    document.getElementById('questionInput').value = q;
+    document.getElementById('questionInput').focus();
+}
+
+function appendMessage(role, text) {
+    const container = document.getElementById('chatMessages');
+    const div = document.createElement('div');
+    div.className = role === 'user' ? 'msg-user' : 'msg-assistant';
+
+    const formattedText = formatText(text);
+
+    if (role === 'user') {
+        div.innerHTML = `<div class="msg-bubble user-bubble">${formattedText}</div><div class="msg-avatar">👤</div>`;
+    } else {
+        div.innerHTML = `<div class="msg-avatar">🤖</div><div class="msg-bubble">${formattedText}</div>`;
+    }
+    container.appendChild(div);
+    scrollToBottom();
+}
+
+function formatText(text) {
+    // Convert markdown-like formatting
+    text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    text = text.replace(/\*(.*?)\*/g, '<em>$1</em>');
+    text = text.replace(/`(.*?)`/g, '<code>$1</code>');
+    text = text.replace(/\n/g, '<br>');
+    return text;
+}
+
+function scrollToBottom() {
+    const container = document.getElementById('chatMessages');
+    container.scrollTop = container.scrollHeight;
+}
+
+async function sendQuestion() {
+    if (isLoading) return;
+    const input = document.getElementById('questionInput');
+    const question = input.value.trim();
+    if (!question) return;
+
+    const subject = document.getElementById('subjectSelect').value;
+    isLoading = true;
+
+    appendMessage('user', question);
+    input.value = '';
+
+    // Loading indicator
+    const loadingDiv = document.createElement('div');
+    loadingDiv.className = 'msg-assistant';
+    loadingDiv.id = 'loadingMsg';
+    loadingDiv.innerHTML = '<div class="msg-avatar">🤖</div><div class="msg-bubble"><span class="typing-dots">AI sedang berpikir<span>.</span><span>.</span><span>.</span></span></div>';
+    document.getElementById('chatMessages').appendChild(loadingDiv);
+    scrollToBottom();
+
+    document.getElementById('sendBtn').disabled = true;
+    document.getElementById('sendIcon').textContent = '⏳';
+
+    try {
+        const resp = await fetch('/api/chat', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ question, subject })
+        });
+        const data = await resp.json();
+
+        document.getElementById('loadingMsg')?.remove();
+
+        if (data.success) {
+            appendMessage('assistant', data.answer);
+        } else {
+            appendMessage('assistant', `❌ Error: ${data.error}`);
+        }
+    } catch(e) {
+        document.getElementById('loadingMsg')?.remove();
+        appendMessage('assistant', '❌ Gagal terhubung ke server. Periksa koneksi internet dan API key.');
+    }
+
+    isLoading = false;
+    document.getElementById('sendBtn').disabled = false;
+    document.getElementById('sendIcon').textContent = '➤';
+}
+
+async function clearChat() {
+    if (!confirm('Hapus semua riwayat chat?')) return;
+    await fetch('/api/chat/clear', { method: 'POST' });
+    document.getElementById('chatMessages').innerHTML = `
+        <div class="msg-assistant">
+            <div class="msg-avatar">🤖</div>
+            <div class="msg-bubble">
+                <p>Riwayat chat telah dihapus. Silakan mulai percakapan baru! 😊</p>
+            </div>
+        </div>`;
+}
+</script>
+{% endblock %}

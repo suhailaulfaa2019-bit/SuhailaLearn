@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}Rencana Belajar - SuhailaLearn{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📅 Rencana Belajar Personal</h1>
+    <p>Generate rencana belajar adaptif yang disesuaikan dengan kebutuhanmu</p>
+</div>
+
+<!-- Generate Form -->
+<div class="section-card" id="planForm">
+    <h2>✏️ Buat Rencana Belajar Baru</h2>
+    <div class="form-grid">
+        <div class="form-group">
+            <label>Mata Pelajaran / Skill *</label>
+            <input type="text" id="planSubject" class="form-control" placeholder="contoh: Matematika, Python Programming, Bahasa Inggris...">
+        </div>
+        <div class="form-group">
+            <label>Durasi Belajar</label>
+            <select id="planDuration" class="form-control">
+                <option value="1">1 Minggu</option>
+                <option value="2">2 Minggu</option>
+                <option value="4" selected>4 Minggu</option>
+                <option value="8">8 Minggu</option>
+                <option value="12">12 Minggu</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Level Saat Ini</label>
+            <select id="planLevel" class="form-control">
+                <option value="beginner">Pemula</option>
+                <option value="intermediate">Menengah</option>
+                <option value="advanced">Mahir</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Tujuan Belajar</label>
+            <input type="text" id="planGoals" class="form-control" placeholder="contoh: Lulus ujian, meningkatkan karir, hobi...">
+        </div>
+    </div>
+    <button class="btn btn-primary" id="generatePlanBtn" onclick="generatePlan()">
+        📋 Generate Rencana Belajar
+    </button>
+</div>
+
+<!-- Plan Display -->
+<div id="planDisplay" style="display:none;"></div>
+
+<!-- Saved Plans -->
+<div class="section-card">
+    <h2>💾 Rencana Belajar Tersimpan</h2>
+    <div id="savedPlans">
+        <p class="empty-msg">Belum ada rencana belajar tersimpan.</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', loadSavedPlans);
+
+async function generatePlan() {
+    const subject = document.getElementById('planSubject').value.trim();
+    const duration = document.getElementById('planDuration').value;
+    const level = document.getElementById('planLevel').value;
+    const goals = document.getElementById('planGoals').value.trim();
+
+    if (!subject) { alert('Mata pelajaran harus diisi!'); return; }
+
+    const btn = document.getElementById('generatePlanBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Membuat rencana belajar... (bisa memakan 30 detik)';
+
+    try {
+        const resp = await fetch('/api/study-plan/generate', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ subject, duration_weeks: duration, level, goals })
+        });
+        const data = await resp.json();
+
+        if (data.success) {
+            displayPlan(data.plan, data.plan_id, subject, duration);
+            loadSavedPlans();
+        } else {
+            alert('Error: ' + data.error);
+        }
+    } catch(e) {
+        alert('Gagal terhubung ke server.');
+    }
+
+    btn.disabled = false;
+    btn.textContent = '📋 Generate Rencana Belajar';
+}
+
+function displayPlan(plan, planId, subject, duration) {
+    const container = document.getElementById('planDisplay');
+    container.style.display = 'block';
+    container.innerHTML = `
+        <div class="section-card">
+            <div class="plan-header">
+                <h2>📚 Rencana Belajar: ${subject}</h2>
+                <span class="plan-badge">${duration} Minggu</span>
+            </div>
+            <div class="plan-overview">
+                <h3>📌 Overview</h3>
+                <p>${plan.overview || ''}</p>
+            </div>
+            ${plan.weekly_goals ? `
+            <div class="plan-goals">
+                <h3>🎯 Target Mingguan</h3>
+                <ul>${plan.weekly_goals.map(g => `<li>${g}</li>`).join('')}</ul>
+            </div>` : ''}
+            <div class="weeks-container">
+                <h3>📆 Jadwal Mingguan</h3>
+                ${(plan.weeks || []).map(week => `
+                    <div class="week-card">
+                        <div class="week-header">
+                            <strong>Minggu ${week.week}: ${week.theme || ''}</strong>
+                            <span class="milestone-badge">${week.milestone || ''}</span>
+                        </div>
+                        <div class="week-body">
+                            ${week.topics ? `<div class="week-topics"><strong>Topik:</strong> ${week.topics.join(', ')}</div>` : ''}
+                            ${week.daily_tasks ? `
+                                <div class="daily-tasks">
+                                    <strong>Jadwal Harian:</strong>
+                                    <div class="days-grid">
+                                        ${Object.entries(week.daily_tasks).map(([day, task]) => `
+                                            <div class="day-item">
+                                                <span class="day-name">${day}</span>
+                                                <span class="day-task">${task}</span>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                </div>` : ''}
+                            ${week.resources ? `<div class="week-resources"><strong>Sumber:</strong> ${week.resources.join(' | ')}</div>` : ''}
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+            ${plan.tips ? `
+            <div class="plan-tips">
+                <h3>💡 Tips Belajar</h3>
+                <ul>${plan.tips.map(t => `<li>${t}</li>`).join('')}</ul>
+            </div>` : ''}
+            ${plan.assessment_schedule ? `
+            <div class="plan-assessment">
+                <h3>📊 Jadwal Evaluasi</h3>
+                <p>${plan.assessment_schedule}</p>
+            </div>` : ''}
+            <div class="plan-actions">
+                <button class="btn btn-danger" onclick="deletePlan('${planId}')">🗑️ Hapus Rencana Ini</button>
+            </div>
+        </div>
+    `;
+    container.scrollIntoView({ behavior: 'smooth' });
+}
+
+async function loadSavedPlans() {
+    try {
+        const resp = await fetch('/api/study-plan/list');
+        const data = await resp.json();
+        const plans = (data.plans || []).reverse();
+        const container = document.getElementById('savedPlans');
+
+        if (plans.length === 0) {
+            container.innerHTML = '<p class="empty-msg">Belum ada rencana belajar tersimpan.</p>';
+            return;
+        }
+
+        container.innerHTML = plans.map(p => `
+            <div class="saved-plan-item" id="saved_${p.id}">
+                <div class="saved-plan-info">
+                    <strong>${p.subject}</strong>
+                    <small>${p.duration_weeks} Minggu · Dibuat ${new Date(p.created_at).toLocaleDateString('id-ID')}</small>
+                </div>
+                <div class="saved-plan-actions">
+                    <button class="btn btn-sm btn-primary" onclick="viewSavedPlan('${p.id}')">👁️ Lihat</button>
+                    <button class="btn btn-sm btn-danger" onclick="deletePlan('${p.id}')">🗑️</button>
+                </div>
+            </div>
+        `).join('');
+    } catch(e) {}
+}
+
+async function viewSavedPlan(planId) {
+    try {
+        const resp = await fetch(`/api/study-plan/${planId}`);
+        const data = await resp.json();
+        if (data.plan) {
+            displayPlan(data.plan.plan, planId, data.plan.subject, data.plan.duration_weeks);
+        }
+    } catch(e) { alert('Gagal memuat rencana belajar.'); }
+}
+
+async function deletePlan(planId) {
+    if (!confirm('Hapus rencana belajar ini?')) return;
+    try {
+        await fetch(`/api/study-plan/${planId}`, { method: 'DELETE' });
+        document.getElementById('planDisplay').style.display = 'none';
+        loadSavedPlans();
+    } catch(e) {}
+}
+</script>
+{% endblock %}

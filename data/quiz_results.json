@@ -1,0 +1,54 @@
+{
+  "272f7c8c-8400-454d-ab44-c3d28aad881d": [
+    {
+      "id": "b92ae351-44f9-4e0c-b8de-7c8c9b75ab6c",
+      "subject": "bahasa inggris",
+      "score": 2,
+      "total": 5,
+      "percentage": 40.0,
+      "questions": [
+        {
+          "id": 1,
+          "question": "Yesterday, I ______ a new recipe for dinner. It was delicious!",
+          "user_answer": "B",
+          "correct_answer": "B",
+          "is_correct": true,
+          "explanation": "Kata 'yesterday' menunjukkan bahwa kejadian sudah terjadi di masa lampau dan sudah selesai. Oleh karena itu, kita menggunakan bentuk 'simple past tense', yaitu 'cooked' untuk kata kerja 'cook'."
+        },
+        {
+          "id": 2,
+          "question": "Last summer, my family and I ______ to Bali for a vacation.",
+          "user_answer": "A",
+          "correct_answer": "C",
+          "is_correct": false,
+          "explanation": "Frasa 'Last summer' menunjukkan waktu di masa lampau. 'Went' adalah bentuk 'simple past tense' dari kata kerja tidak beraturan 'go'. Pilihan lain tidak sesuai untuk konteks ini."
+        },
+        {
+          "id": 3,
+          "question": "At 8 PM last night, while my brother ______ his homework, I was watching a movie.",
+          "user_answer": "B",
+          "correct_answer": "C",
+          "is_correct": false,
+          "explanation": "Kalimat ini menggunakan 'past continuous tense' untuk menggambarkan dua tindakan yang terjadi secara bersamaan di masa lalu. 'Was doing' menunjukkan tindakan yang sedang berlangsung pada waktu tertentu di masa lampau ('at 8 PM last night') dan bersamaan dengan tindakan lain ('I was watching a movie')."
+        },
+        {
+          "id": 4,
+          "question": "The phone ______ while she ______ dinner.",
+          "user_answer": "A",
+          "correct_answer": "A",
+          "is_correct": true,
+          "explanation": "Ketika satu tindakan singkat (telepon berdering, 'rang' - simple past) menginterupsi tindakan yang lebih panjang dan sedang berlangsung (dia sedang memasak, 'was cooking' - past continuous) di masa lalu, kita menggunakan kombinasi 'simple past' dan 'past continuous'."
+        },
+        {
+          "id": 5,
+          "question": "Which of the following time expressions is typically used with the simple past tense?",
+          "user_answer": "B",
+          "correct_answer": "C",
+          "is_correct": false,
+          "explanation": "'Yesterday' secara spesifik merujuk pada waktu yang sudah lewat dan selesai, menjadikannya penanda waktu yang paling tepat untuk 'simple past tense'. 'Currently' untuk present, 'Next week' untuk future, dan 'Always' untuk present simple atau kebiasaan."
+        }
+      ],
+      "timestamp": "2026-05-26T21:37:38.481119"
+    }
+  ]
+}

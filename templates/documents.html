@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+{% block title %}Dokumen - SuhailaLearn{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>📄 Belajar dari Dokumen</h1>
+    <p>Upload dokumen dan biarkan AI membantu kamu memahaminya</p>
+</div>
+
+<div class="doc-layout">
+    <!-- Upload & List -->
+    <div class="doc-sidebar">
+        <div class="section-card">
+            <h3>📤 Upload Dokumen</h3>
+            <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()" ondrop="handleDrop(event)" ondragover="event.preventDefault()">
+                <div class="upload-icon">📁</div>
+                <p>Klik atau drag file ke sini</p>
+                <small>PDF, TXT, DOCX (maks 16MB)</small>
+            </div>
+            <input type="file" id="fileInput" accept=".pdf,.txt,.docx" style="display:none" onchange="uploadFile(this.files[0])">
+            <div id="uploadProgress" style="display:none;">
+                <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                <small id="uploadStatus">Mengupload...</small>
+            </div>
+        </div>
+
+        <div class="section-card">
+            <h3>📚 Dokumen Saya</h3>
+            <div id="docList">
+                <p class="empty-msg">Belum ada dokumen.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Doc Analysis -->
+    <div class="doc-main">
+        <div class="section-card" id="docWelcome">
+            <div class="doc-welcome-msg">
+                <div style="font-size:4rem;">📖</div>
+                <h3>Upload atau pilih dokumen untuk mulai belajar</h3>
+                <p>Setelah memilih dokumen, kamu bisa:</p>
+                <ul>
+                    <li>📋 Dapatkan ringkasan otomatis</li>
+                    <li>❓ Tanya apapun tentang isi dokumen</li>
+                    <li>📝 Generate kuis dari dokumen</li>
+                </ul>
+            </div>
+        </div>
+
+        <div id="docAnalysis" style="display:none;">
+            <div class="section-card">
+                <div class="doc-analysis-header">
+                    <h2 id="currentDocName">Dokumen</h2>
+                    <button class="btn btn-sm btn-secondary" onclick="closeDoc()">✖ Tutup</button>
+                </div>
+
+                <!-- Tabs -->
+                <div class="tab-bar">
+                    <button class="tab-btn active" onclick="switchTab('summary')">📋 Ringkasan</button>
+                    <button class="tab-btn" onclick="switchTab('qa')">❓ Tanya Jawab</button>
+                    <button class="tab-btn" onclick="switchTab('docquiz')">📝 Kuis dari Dokumen</button>
+                </div>
+
+                <!-- Summary Tab -->
+                <div id="tab-summary" class="tab-content">
+                    <button class="btn btn-primary" onclick="summarizeDoc()">📋 Generate Ringkasan</button>
+                    <div id="summaryResult" class="ai-result" style="display:none;"></div>
+                </div>
+
+                <!-- Q&A Tab -->
+                <div id="tab-qa" class="tab-content" style="display:none;">
+                    <div class="form-group">
+                        <label>Tanya tentang dokumen ini:</label>
+                        <textarea id="docQuestion" class="form-control" rows="3" placeholder="contoh: Apa poin utama dari dokumen ini? Jelaskan bagian tentang..."></textarea>
+                    </div>
+                    <button class="btn btn-primary" onclick="askDocQuestion()">❓ Tanya AI</button>
+                    <div id="qaResult" class="ai-result" style="display:none;"></div>
+                </div>
+
+                <!-- Quiz Tab -->
+                <div id="tab-docquiz" class="tab-content" style="display:none;">
+                    <div class="form-group">
+                        <label>Jumlah Soal:</label>
+                        <select id="docQuizCount" class="form-control" style="width:auto">
+                            <option value="3">3 Soal</option>
+                            <option value="5" selected>5 Soal</option>
+                            <option value="7">7 Soal</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-primary" onclick="generateDocQuiz()">📝 Generate Kuis</button>
+                    <div id="docQuizContainer" style="display:none;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentDocId = null;
+let currentDocName = '';
+let docQuizData = null;
+let docUserAnswers = {};
+
+document.addEventListener('DOMContentLoaded', loadDocuments);
+
+function handleDrop(e) {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file) uploadFile(file);
+}
+
+async function uploadFile(file) {
+    if (!file) return;
+    const allowed = ['pdf', 'txt', 'docx'];
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!allowed.includes(ext)) { alert('Tipe file tidak didukung!'); return; }
+
+    document.getElementById('uploadProgress').style.display = 'block';
+    document.getElementById('uploadStatus').textContent = 'Mengupload ' + file.name + '...';
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+        const resp = await fetch('/api/document/upload', { method: 'POST', body: formData });
+        const data = await resp.json();
+        if (data.success) {
+            document.getElementById('uploadStatus').textContent = '✅ Upload berhasil!';
+            loadDocuments();
+            setTimeout(() => { document.getElementById('uploadProgress').style.display = 'none'; }, 2000);
+        } else {
+            document.getElementById('uploadStatus').textContent = '❌ ' + data.error;
+        }
+    } catch(e) {
+        document.getElementById('uploadStatus').textContent = '❌ Gagal upload file.';
+    }
+}
+
+async function loadDocuments() {
+    try {
+        const resp = await fetch('/api/document/list');
+        const data = await resp.json();
+        const docs = data.documents || [];
+        const container = document.getElementById('docList');
+
+        if (docs.length === 0) {
+            container.innerHTML = '<p class="empty-msg">Belum ada dokumen.</p>';
+            return;
+        }
+
+        container.innerHTML = docs.reverse().map(d => `
+            <div class="doc-item ${d.id === currentDocId ? 'active' : ''}" id="docitem_${d.id}">
+                <div class="doc-item-info" onclick="selectDoc('${d.id}', '${d.filename.replace(/'/g, "\\'")}')">
+                    <div class="doc-item-icon">${getDocIcon(d.filename)}</div>
+                    <div>
+                        <div class="doc-item-name">${d.filename}</div>
+                        <small>${new Date(d.uploaded_at).toLocaleDateString('id-ID')}</small>
+                    </div>
+                </div>
+                <button class="btn btn-xs btn-danger" onclick="deleteDoc('${d.id}')">🗑️</button>
+            </div>
+        `).join('');
+    } catch(e) {}
+}
+
+function getDocIcon(filename) {
+    const ext = filename.split('.').pop().toLowerCase();
+    if (ext === 'pdf') return '📕';
+    if (ext === 'docx') return '📘';
+    return '📄';
+}
+
+function selectDoc(docId, docName) {
+    currentDocId = docId;
+    currentDocName = docName;
+    document.getElementById('currentDocName').textContent = '📄 ' + docName;
+    document.getElementById('docWelcome').style.display = 'none';
+    document.getElementById('docAnalysis').style.display = 'block';
+    document.getElementById('summaryResult').style.display = 'none';
+    document.getElementById('qaResult').style.display = 'none';
+    document.getElementById('docQuizContainer').style.display = 'none';
+    loadDocuments(); // refresh to show active state
+}
+
+function closeDoc() {
+    currentDocId = null;
+    document.getElementById('docAnalysis').style.display = 'none';
+    document.getElementById('docWelcome').style.display = 'block';
+    loadDocuments();
+}
+
+function switchTab(tab) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+    document.getElementById('tab-' + tab).style.display = 'block';
+    event.target.classList.add('active');
+}
+
+async function summarizeDoc() {
+    if (!currentDocId) return;
+    const resultDiv = document.getElementById('summaryResult');
+    resultDiv.style.display = 'block';
+    resultDiv.innerHTML = '<span class="loading-text">⏳ AI sedang menganalisis dokumen...</span>';
+
+    try {
+        const resp = await fetch('/api/document/analyze', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ doc_id: currentDocId })
+        });
+        const data = await resp.json();
+        if (data.success) {
+            resultDiv.innerHTML = '<div class="ai-response">' + formatText(data.analysis) + '</div>';
+        } else {
+            resultDiv.innerHTML = '<p class="error-msg">❌ ' + data.error + '</p>';
+        }
+    } catch(e) {
+        resultDiv.innerHTML = '<p class="error-msg">❌ Gagal menganalisis dokumen.</p>';
+    }
+}
+
+async function askDocQuestion() {
+    if (!currentDocId) return;
+    const question = document.getElementById('docQuestion').value.trim();
+    if (!question) { alert('Tulis pertanyaanmu terlebih dahulu!'); return; }
+
+    const resultDiv = document.getElementById('qaResult');
+    resultDiv.style.display = 'block';
+    resultDiv.innerHTML = '<span class="loading-text">⏳ AI sedang mencari jawaban...</span>';
+
+    try {
+        const resp = await fetch('/api/document/analyze', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ doc_id: currentDocId, question })
+        });
+        const data = await resp.json();
+        if (data.success) {
+            resultDiv.innerHTML = '<div class="ai-response"><strong>❓ Pertanyaan:</strong> ' + question + '<hr>' + formatText(data.analysis) + '</div>';
+        } else {
+            resultDiv.innerHTML = '<p class="error-msg">❌ ' + data.error + '</p>';
+        }
+    } catch(e) {
+        resultDiv.innerHTML = '<p class="error-msg">❌ Gagal mendapat jawaban.</p>';
+    }
+}
+
+async function generateDocQuiz() {
+    if (!currentDocId) return;
+    const count = document.getElementById('docQuizCount').value;
+    const container = document.getElementById('docQuizContainer');
+    container.style.display = 'block';
+    container.innerHTML = '<span class="loading-text">⏳ Membuat soal dari dokumen...</span>';
+
+    try {
+        const resp = await fetch('/api/document/quiz', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ doc_id: currentDocId, num_questions: count })
+        });
+        const data = await resp.json();
+        if (data.success) {
+            docQuizData = data.quiz;
+            docUserAnswers = {};
+            container.innerHTML = renderDocQuiz(docQuizData);
+        } else {
+            container.innerHTML = '<p class="error-msg">❌ ' + data.error + '</p>';
+        }
+    } catch(e) {
+        container.innerHTML = '<p class="error-msg">❌ Gagal membuat kuis.</p>';
+    }
+}
+
+function renderDocQuiz(quiz) {
+    return `
+        <div class="doc-quiz">
+            <h3>📝 Kuis dari Dokumen (${quiz.questions.length} soal)</h3>
+            ${quiz.questions.map((q, i) => `
+                <div class="question-card">
+                    <div class="question-num">Soal ${i+1}</div>
+                    <div class="question-text">${q.question}</div>
+                    <div class="options-grid">
+                        ${Object.entries(q.options).map(([key, val]) => `
+                            <label class="option-label" id="dopt_${q.id}_${key}">
+                                <input type="radio" name="dq_${q.id}" value="${key}" onchange="selectDocAnswer(${q.id}, '${key}', ${JSON.stringify(q.options)}, '${q.correct_answer}', ${JSON.stringify(q.explanation)})">
+                                <span class="option-key">${key}</span>
+                                <span class="option-text">${val}</span>
+                            </label>
+                        `).join('')}
+                    </div>
+                    <div id="dexp_${q.id}" class="explanation" style="display:none;"></div>
+                </div>
+            `).join('')}
+        </div>`;
+}
+
+function selectDocAnswer(qId, answer, options, correct, explanation) {
+    Object.keys(options).forEach(key => {
+        const label = document.getElementById(`dopt_${qId}_${key}`);
+        if (label) {
+            label.classList.remove('selected', 'correct-opt', 'wrong-opt');
+            if (key === answer) label.classList.add(answer === correct ? 'correct-opt' : 'wrong-opt');
+            if (key === correct && answer !== correct) label.classList.add('correct-opt');
+        }
+    });
+    const expDiv = document.getElementById(`dexp_${qId}`);
+    if (expDiv) {
+        expDiv.style.display = 'block';
+        expDiv.innerHTML = `${answer === correct ? '✅ Benar!' : '❌ Salah!'} 💡 ${explanation}`;
+        expDiv.className = 'explanation ' + (answer === correct ? 'exp-correct' : 'exp-wrong');
+    }
+}
+
+async function deleteDoc(docId) {
+    if (!confirm('Hapus dokumen ini?')) return;
+    try {
+        await fetch(`/api/document/${docId}`, { method: 'DELETE' });
+        if (currentDocId === docId) closeDoc();
+        loadDocuments();
+    } catch(e) {}
+}
+
+function formatText(text) {
+    text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    text = text.replace(/\*(.*?)\*/g, '<em>$1</em>');
+    text = text.replace(/\n/g, '<br>');
+    return text;
+}
+</script>
+{% endblock %}
